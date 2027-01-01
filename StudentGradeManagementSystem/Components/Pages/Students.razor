@@ -1,0 +1,483 @@
+@page "/students"
+
+@using StudentGradeManagementSystem.Models
+@using StudentGradeManagementSystem.Services
+
+@inject StudentGradeManagementSystem.Data.DatabaseInitializer DatabaseInitializer
+@inject StudentService StudentService
+
+<PageTitle>Students — StudentGrade ManagementSystem</PageTitle>
+
+<div class="student-page">
+
+    <!-- Page heading -->
+    <div class="student-page-heading">
+        <div>
+            <p class="student-eyebrow">YOUR ACADEMIC WORKSPACE</p>
+            <h1>Students</h1>
+            <p class="student-subtitle">
+                Every student. Every milestone. All in one place.
+            </p>
+        </div>
+
+        <button type="button"
+                class="student-primary-btn student-toggle-btn"
+                @onclick="ToggleStudentForm">
+            @(showForm ? "Close Form" : "+ Register Student")
+        </button>
+    </div>
+
+    <!-- Registration / Edit form -->
+    @if (showForm)
+    {
+        <section class="student-form-card">
+            <div class="student-form-heading">
+                <div>
+                    <h2>@(editingId == null ? "Register New Student" : "Update Student")</h2>
+                    <p>Enter the student's academic and personal information.</p>
+                </div>
+
+            </div>
+
+            <div class="student-form-grid">
+
+                <div class="student-form-field">
+                    <label>Student Number</label>
+                    <input class="student-input"
+                           @bind="currentStudent.StudentNumber"
+                           placeholder="Enter student number" />
+                </div>
+
+                <div class="student-form-field">
+                    <label>Full Name</label>
+                    <input class="student-input"
+                           @bind="currentStudent.FullName"
+                           placeholder="Enter full name" />
+                </div>
+
+                <div class="student-form-field">
+                    <label>Email Address</label>
+                    <input type="email"
+                           class="student-input"
+                           @bind="currentStudent.Email"
+                           placeholder="Enter email address" />
+                </div>
+
+                <div class="student-form-field">
+                    <label>Programme</label>
+                    <input class="student-input"
+                           @bind="currentStudent.Programme"
+                           placeholder="Enter programme" />
+                </div>
+
+                <div class="student-form-field">
+                    <label>Semester</label>
+                    <input type="number"
+                           class="student-input"
+                           @bind="currentStudent.Semester"
+                           min="1"
+                           placeholder="Enter semester" />
+                </div>
+
+                <div class="student-active-field">
+                    <input type="checkbox"
+                           id="activeStudent"
+                           @bind="currentStudent.IsActive" />
+
+                    <label for="activeStudent">Active Student</label>
+                </div>
+
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(message))
+            {
+                <div class="student-alert">@message</div>
+            }
+
+            <div class="student-form-actions">
+                <button class="student-primary-btn"
+                        @onclick="SaveStudent">
+                    <span class="material-symbols-outlined">save</span>
+                    @(editingId == null ? "Register Student" : "Update Student")
+                </button>
+
+                <button class="student-cancel-btn" @onclick="CancelEdit">
+                    Cancel
+                </button>
+            </div>
+        </section>
+    }
+
+    <!-- Student directory -->
+    <section class="student-directory">
+
+        <!-- Search and filters -->
+        <div class="student-filter-bar">
+
+            <div class="student-search-box">
+                <span class="material-symbols-outlined">search</span>
+
+                <input type="search"
+                       placeholder="Search by name, student ID or programme..."
+                       @bind="searchText"
+                       @bind:event="oninput" />
+            </div>
+
+            <select class="student-filter-select" @bind="selectedSemester">
+                <option value="">All semesters</option>
+
+                @foreach (var semester in semesters)
+                {
+                    <option value="@semester">Semester @semester</option>
+                }
+            </select>
+
+            <select class="student-filter-select" @bind="selectedProgramme">
+                <option value="">All programmes</option>
+
+                @foreach (var programme in programmes)
+                {
+                    <option value="@programme">@programme</option>
+                }
+            </select>
+
+            <select class="student-filter-select" @bind="selectedStatus">
+                <option value="">All statuses</option>
+                <option value="Active">Active</option>
+                <option value="Inactive">Inactive</option>
+            </select>
+
+        </div>
+
+        <!-- Table information -->
+        <div class="student-table-meta">
+            <span>@filteredStudents.Count() students</span>
+            <span>Student academic records</span>
+        </div>
+
+        <!-- Student table -->
+        @if (filteredStudents.Any())
+        {
+            <div class="student-table-wrapper">
+
+                <table class="student-directory-table">
+
+                    <thead>
+                        <tr>
+                            <th>Student</th>
+                            <th>Student Number</th>
+                            <th>Programme</th>
+                            <th>Semester</th>
+                            <th>Status</th>
+                            <th class="student-actions-heading">Actions</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        @foreach (var student in filteredStudents)
+                        {
+                            <tr>
+                                <td>
+                                    <div class="student-identity">
+
+                                        <div class="student-avatar">
+                                            @GetInitials(student.FullName)
+                                        </div>
+
+                                        <div class="student-identity-details">
+                                            <span class="student-name">
+                                                @student.FullName
+                                            </span>
+
+                                            <span class="student-email">
+                                                @student.Email
+                                            </span>
+                                        </div>
+
+                                    </div>
+                                </td>
+
+                                <td>
+                                    <span class="student-number">
+                                        @student.StudentNumber
+                                    </span>
+                                </td>
+
+                                <td>@student.Programme</td>
+
+                                <td>
+                                    <span class="student-semester">
+                                        Semester @student.Semester
+                                    </span>
+                                </td>
+
+                                <td>
+                                    @if (student.IsActive)
+                                    {
+                                        <span class="student-status active">
+                                            Active
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="student-status inactive">
+                                            Inactive
+                                        </span>
+                                    }
+                                </td>
+
+                                <td>
+                                    <div class="student-action-buttons">
+
+                                        <button class="student-edit-btn"
+                                                title="Edit student"
+                                                @onclick="() => EditStudent(student)">
+                                            <span class="material-symbols-outlined">
+                                                edit
+                                            </span>
+                                        </button>
+
+                                        <button class="student-delete-btn"
+                                                title="Delete student"
+                                                @onclick="() => DeleteStudent(student.Id)">
+                                            <span class="material-symbols-outlined">
+                                                delete
+                                            </span>
+                                        </button>
+
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+
+                </table>
+
+            </div>
+        }
+        else
+        {
+            <div class="student-empty-state">
+                <span class="material-symbols-outlined">group</span>
+
+                @if (students.Count == 0)
+                {
+                    <h3>No students registered yet</h3>
+                    <p>Register your first student to get started.</p>
+                }
+                else
+                {
+                    <h3>No matching students found</h3>
+                    <p>Try changing your search or filter options.</p>
+                }
+            </div>
+        }
+
+    </section>
+
+    <!-- Footer -->
+    <footer class="student-page-footer">
+        <span>Designed for teaching. Built around progress.</span>
+        <span>Student Grade Management System</span>
+    </footer>
+
+</div>
+
+@code {
+    private List<Student> students = new();
+
+    private Student currentStudent = new();
+
+    private int? editingId;
+
+    private string message = string.Empty;
+
+    private string searchText = string.Empty;
+
+    private string selectedSemester = string.Empty;
+
+    private string selectedProgramme = string.Empty;
+
+    private string selectedStatus = string.Empty;
+
+    private bool showForm = false;
+
+    private IEnumerable<Student> filteredStudents =>
+        students.Where(student =>
+            (
+                string.IsNullOrWhiteSpace(searchText) ||
+                (student.FullName?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (student.StudentNumber?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (student.Programme?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false)
+            )
+            &&
+            (
+                string.IsNullOrWhiteSpace(selectedSemester) ||
+                student.Semester.ToString() == selectedSemester
+            )
+            &&
+            (
+                string.IsNullOrWhiteSpace(selectedProgramme) ||
+                student.Programme == selectedProgramme
+            )
+            &&
+            (
+                string.IsNullOrWhiteSpace(selectedStatus) ||
+                (selectedStatus == "Active" && student.IsActive) ||
+                (selectedStatus == "Inactive" && !student.IsActive)
+            )
+        );
+
+    private IEnumerable<int> semesters =>
+        students.Select(student => student.Semester)
+                .Distinct()
+                .OrderBy(semester => semester);
+
+    private IEnumerable<string> programmes =>
+        students.Select(student => student.Programme)
+                .Where(programme => !string.IsNullOrWhiteSpace(programme))
+                .Distinct()
+                .OrderBy(programme => programme);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await DatabaseInitializer.InitializeAsync();
+            await LoadStudents();
+        }
+        catch (Exception ex)
+        {
+            message = ex.Message;
+        }
+    }
+
+    private async Task LoadStudents()
+    {
+        students = await StudentService.GetAllStudentsAsync();
+    }
+
+    private void ToggleStudentForm()
+    {
+        if (showForm)
+        {
+            CancelEdit();
+        }
+        else
+        {
+            currentStudent = new Student();
+            editingId = null;
+            message = string.Empty;
+            showForm = true;
+        }
+    }
+
+    private async Task SaveStudent()
+    {
+        message = string.Empty;
+
+        if (string.IsNullOrWhiteSpace(currentStudent.StudentNumber) ||
+            string.IsNullOrWhiteSpace(currentStudent.FullName) ||
+            string.IsNullOrWhiteSpace(currentStudent.Email) ||
+            string.IsNullOrWhiteSpace(currentStudent.Programme) ||
+            currentStudent.Semester < 1)
+        {
+            message = "Please complete all fields correctly.";
+            return;
+        }
+
+        try
+        {
+            bool exists = await StudentService.StudentNumberExistsAsync(
+                currentStudent.StudentNumber.Trim(), editingId);
+
+            if (exists)
+            {
+                message = "This student number already exists.";
+                return;
+            }
+
+            currentStudent.StudentNumber = currentStudent.StudentNumber.Trim();
+            currentStudent.FullName = currentStudent.FullName.Trim();
+            currentStudent.Email = currentStudent.Email.Trim();
+            currentStudent.Programme = currentStudent.Programme.Trim();
+
+            if (editingId == null)
+            {
+                await StudentService.AddStudentAsync(currentStudent);
+            }
+            else
+            {
+                await StudentService.UpdateStudentAsync(currentStudent);
+            }
+
+            currentStudent = new Student();
+            editingId = null;
+            showForm = false;
+
+            await LoadStudents();
+        }
+        catch (Exception ex)
+        {
+            message = $"Unable to save student: {ex.Message}";
+        }
+    }
+
+    private void EditStudent(Student student)
+    {
+        currentStudent = new Student
+        {
+            Id = student.Id,
+            StudentNumber = student.StudentNumber,
+            FullName = student.FullName,
+            Email = student.Email,
+            Programme = student.Programme,
+            Semester = student.Semester,
+            IsActive = student.IsActive
+        };
+
+        editingId = student.Id;
+        message = string.Empty;
+        showForm = true;
+    }
+
+    private async Task DeleteStudent(int id)
+    {
+        try
+        {
+            await StudentService.DeleteStudentAsync(id);
+
+            if (editingId == id)
+            {
+                CancelEdit();
+            }
+
+            await LoadStudents();
+        }
+        catch (Exception ex)
+        {
+            message = $"Unable to delete student: {ex.Message}";
+        }
+    }
+
+    private void CancelEdit()
+    {
+        currentStudent = new Student();
+        editingId = null;
+        message = string.Empty;
+        showForm = false;
+    }
+
+    private string GetInitials(string? fullName)
+    {
+        if (string.IsNullOrWhiteSpace(fullName))
+            return "?";
+
+        var parts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        if (parts.Length == 1)
+            return parts[0][0].ToString().ToUpper();
+
+        return $"{parts[0][0]}{parts[^1][0]}".ToUpper();
+    }
+}

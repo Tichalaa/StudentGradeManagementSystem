@@ -1,0 +1,252 @@
+
+@page "/subjects"
+
+@using StudentGradeManagementSystem.Models
+@using StudentGradeManagementSystem.Services
+
+@inject SubjectService SubjectService
+
+<PageTitle>Subject Management</PageTitle>
+
+<div class="subject-page">
+
+    <div class="subject-page-heading">
+        <div>
+            <p class="subject-eyebrow">ACADEMIC RECORDS</p>
+            <h1>Subject Management</h1>
+            <p class="subject-subtitle">
+                Organise subjects, manage credit hours and maintain academic records.
+            </p>
+        </div>
+
+        <div class="subject-heading-icon">▤</div>
+    </div>
+
+    <div class="subject-summary">
+        <div class="subject-summary-icon">▤</div>
+        <div>
+            <p>Total Registered Subjects</p>
+            <h2>@subjects.Count</h2>
+        </div>
+    </div>
+
+    <div class="subject-card">
+
+        <div class="subject-card-heading">
+            <div>
+                <h3>@(editingId == null ? "Add New Subject" : "Edit Subject")</h3>
+                <p>Enter the subject details below.</p>
+            </div>
+
+            <span class="subject-card-icon">+</span>
+        </div>
+
+        <div class="subject-form-grid">
+
+            <div class="subject-field">
+                <label>Subject Code</label>
+                <input class="subject-input"
+                       @bind="currentSubject.SubjectCode"
+                       placeholder="e.g. COMP301" />
+            </div>
+
+            <div class="subject-field">
+                <label>Subject Name</label>
+                <input class="subject-input"
+                       @bind="currentSubject.SubjectName"
+                       placeholder="Enter subject name" />
+            </div>
+
+            <div class="subject-field">
+                <label>Credit Hours</label>
+                <input type="number"
+                       class="subject-input"
+                       @bind="currentSubject.CreditHours"
+                       min="1"
+                       placeholder="e.g. 3" />
+            </div>
+
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(message))
+        {
+            <div class="subject-alert">@message</div>
+        }
+
+        <div class="subject-form-actions">
+            <button class="subject-primary-btn" @onclick="SaveSubject">
+                @(editingId == null ? "＋ Add Subject" : "✓ Update Subject")
+            </button>
+
+            @if (editingId != null)
+            {
+                <button class="subject-cancel-btn" @onclick="CancelEdit">
+                    Cancel
+                </button>
+            }
+        </div>
+
+    </div>
+
+    <div class="subject-card subject-directory">
+
+        <div class="subject-card-heading">
+            <div>
+                <h3>Registered Subjects</h3>
+                <p>View and manage all available subjects.</p>
+            </div>
+
+            <span class="subject-record-count">
+                @subjects.Count Records
+            </span>
+        </div>
+
+        @if (subjects.Count == 0)
+        {
+            <div class="subject-empty-state">
+                <div>▤</div>
+                <h3>No subjects registered</h3>
+                <p>Add your first subject using the form above.</p>
+            </div>
+        }
+        else
+        {
+            <div class="subject-table-wrapper">
+                <table class="subject-table">
+                    <thead>
+                        <tr>
+                            <th>SUBJECT CODE</th>
+                            <th>SUBJECT NAME</th>
+                            <th>CREDIT HOURS</th>
+                            <th>ACTIONS</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        @foreach (var subject in subjects)
+                        {
+                            <tr>
+                                <td>
+                                    <span class="subject-code">
+                                        @subject.SubjectCode
+                                    </span>
+                                </td>
+
+                                <td class="subject-name-cell">
+                                    @subject.SubjectName
+                                </td>
+
+                                <td>
+                                    <span class="credit-badge">
+                                        @subject.CreditHours Credits
+                                    </span>
+                                </td>
+
+                                <td>
+                                    <div class="subject-action-buttons">
+                                        <button class="subject-edit-btn"
+                                                @onclick="() => EditSubject(subject)">
+                                            Edit
+                                        </button>
+
+                                        <button class="subject-delete-btn"
+                                                @onclick="() => DeleteSubject(subject.Id)">
+                                            Delete
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+    </div>
+
+</div>
+
+@code {
+    private List<Subject> subjects = new();
+    private Subject currentSubject = new();
+    private int? editingId;
+    private string message = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadSubjects();
+    }
+
+    private async Task LoadSubjects()
+    {
+        subjects = await SubjectService.GetAllSubjectsAsync();
+    }
+
+    private async Task SaveSubject()
+    {
+        message = string.Empty;
+
+        if (string.IsNullOrWhiteSpace(currentSubject.SubjectCode) ||
+            string.IsNullOrWhiteSpace(currentSubject.SubjectName) ||
+            currentSubject.CreditHours < 1)
+        {
+            message = "Please complete all fields correctly.";
+            return;
+        }
+
+        currentSubject.SubjectCode =
+            currentSubject.SubjectCode.Trim().ToUpperInvariant();
+
+        currentSubject.SubjectName = currentSubject.SubjectName.Trim();
+
+        bool exists = await SubjectService.SubjectCodeExistsAsync(
+            currentSubject.SubjectCode, editingId);
+
+        if (exists)
+        {
+            message = "This subject code already exists.";
+            return;
+        }
+
+        if (editingId == null)
+            await SubjectService.AddSubjectAsync(currentSubject);
+        else
+            await SubjectService.UpdateSubjectAsync(currentSubject);
+
+        currentSubject = new Subject();
+        editingId = null;
+
+        await LoadSubjects();
+    }
+
+    private void EditSubject(Subject subject)
+    {
+        currentSubject = new Subject
+        {
+            Id = subject.Id,
+            SubjectCode = subject.SubjectCode,
+            SubjectName = subject.SubjectName,
+            CreditHours = subject.CreditHours
+        };
+
+        editingId = subject.Id;
+        message = string.Empty;
+    }
+
+    private async Task DeleteSubject(int id)
+    {
+        await SubjectService.DeleteSubjectAsync(id);
+
+        if (editingId == id)
+            CancelEdit();
+
+        await LoadSubjects();
+    }
+
+    private void CancelEdit()
+    {
+        currentSubject = new Subject();
+        editingId = null;
+        message = string.Empty;
+    }
+}

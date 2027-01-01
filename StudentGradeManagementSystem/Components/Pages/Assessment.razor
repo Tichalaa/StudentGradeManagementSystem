@@ -1,0 +1,306 @@
+
+@page "/assessments"
+
+@using StudentGradeManagementSystem.Models
+@using StudentGradeManagementSystem.Services
+
+@inject AssessmentService AssessmentService
+@inject SubjectService SubjectService
+
+<PageTitle>Assessment Management</PageTitle>
+
+<div class="dashboard-container management-page">
+    <div class="dashboard-header">
+        <div>
+            <p class="dashboard-eyebrow">ACADEMIC RECORDS</p>
+            <h1>Assessment Management</h1>
+            <p class="dashboard-subtitle">
+                Create and manage assessments for registered subjects.
+            </p>
+        </div>
+    </div>
+
+    <div class="management-card">
+        <div class="management-card-header">
+            <div>
+                <h3>@(isEditing ? "Edit Assessment" : "Add New Assessment")</h3>
+                <p>Enter the assessment details below.</p>
+            </div>
+            <span class="section-icon">✓</span>
+        </div>
+
+        <div class="management-form">
+            <div class="form-field">
+                <label>Subject</label>
+                <select class="form-select" @bind="assessment.SubjectId">
+                    <option value="0">-- Select Subject --</option>
+                    @foreach (var subject in subjects)
+                    {
+                        <option value="@subject.Id">
+                            @subject.SubjectCode - @subject.SubjectName
+                        </option>
+                    }
+                </select>
+            </div>
+
+            <div class="form-field">
+                <label>Assessment Name</label>
+                <input class="form-control" type="text"
+                       @bind="assessment.AssessmentName"
+                       placeholder="Enter assessment name" />
+            </div>
+
+            <div class="form-field">
+                <label>Maximum Marks</label>
+                <input class="form-control" type="number" step="0.01"
+                       min="0.01" max="100" @bind="assessment.MaxMarks" />
+            </div>
+
+            <div class="form-field">
+                <label>Weighting (%)</label>
+                <input class="form-control" type="number" step="0.01"
+                       min="0.01" max="100" @bind="assessment.Weighting" />
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(message))
+        {
+            <div class="alert alert-warning">@message</div>
+        }
+
+        <div class="form-actions">
+            @if (isEditing)
+            {
+                <button class="btn btn-primary" @onclick="UpdateAssessment">
+                    Update Assessment
+                </button>
+                <button class="btn btn-secondary" @onclick="ResetForm">
+                    Cancel
+                </button>
+            }
+            else
+            {
+                <button class="btn btn-primary" @onclick="AddAssessment">
+                    Add Assessment
+                </button>
+            }
+        </div>
+    </div>
+
+    <div class="management-card">
+        <div class="management-card-header">
+            <div>
+                <h3>Assessment List</h3>
+                <p>@assessments.Count assessment record(s) in the system.</p>
+            </div>
+            <span class="record-count">@assessments.Count Records</span>
+        </div>
+
+        @if (assessments.Count == 0)
+        {
+            <div class="empty-state">
+                <p>No assessments have been added yet.</p>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table management-table">
+                    <thead>
+                        <tr>
+                            <th>Subject</th>
+                            <th>Assessment Name</th>
+                            <th>Maximum Marks</th>
+                            <th>Weighting (%)</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in assessments)
+                        {
+                            <tr>
+                                <td>
+                                    <strong>@item.Subject?.SubjectCode</strong>
+                                    - @item.Subject?.SubjectName
+                                </td>
+                                <td>@item.AssessmentName</td>
+                                <td>@item.MaxMarks</td>
+                                <td>@item.Weighting%</td>
+                                <td class="action-cell">
+                                    <button class="btn btn-sm btn-edit"
+                                            @onclick="() => EditAssessment(item)">
+                                        Edit
+                                    </button>
+                                    <button class="btn btn-sm btn-delete"
+                                            @onclick="() => DeleteAssessment(item.Id)">
+                                        Delete
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private List<StudentGradeManagementSystem.Models.Assessment> assessments = new();
+    private List<Subject> subjects = new();
+
+    private StudentGradeManagementSystem.Models.Assessment assessment = new();
+
+    private bool isEditing;
+    private string message = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        try
+        {
+            subjects = await SubjectService.GetAllSubjectsAsync();
+            assessments = await AssessmentService.GetAllAssessmentsAsync();
+        }
+        catch (Exception ex)
+        {
+            message = "Error loading data: " + ex.Message;
+        }
+    }
+
+    private async Task AddAssessment()
+    {
+        message = string.Empty;
+
+        if (assessment.SubjectId <= 0 ||
+            !subjects.Any(s => s.Id == assessment.SubjectId))
+        {
+            message = "Please select a valid subject.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(assessment.AssessmentName))
+        {
+            message = "Please enter the assessment name.";
+            return;
+        }
+
+        if (assessment.MaxMarks <= 0 || assessment.MaxMarks > 100)
+        {
+            message = "Maximum marks must be greater than 0 and no more than 100.";
+            return;
+        }
+
+        if (assessment.Weighting <= 0 || assessment.Weighting > 100)
+        {
+            message = "Weighting must be between 0 and 100.";
+            return;
+        }
+
+        try
+        {
+            assessment.AssessmentName = assessment.AssessmentName.Trim();
+
+            await AssessmentService.AddAssessmentAsync(assessment);
+
+            ResetForm();
+            message = "Assessment added successfully.";
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            message = "Error adding assessment: " + ex.Message;
+        }
+    }
+
+    private void EditAssessment(
+        StudentGradeManagementSystem.Models.Assessment item)
+    {
+        assessment = new StudentGradeManagementSystem.Models.Assessment
+        {
+            Id = item.Id,
+            SubjectId = item.SubjectId,
+            AssessmentName = item.AssessmentName,
+            MaxMarks = item.MaxMarks,
+            Weighting = item.Weighting
+        };
+
+        isEditing = true;
+        message = string.Empty;
+    }
+
+    private async Task UpdateAssessment()
+    {
+        message = string.Empty;
+
+        if (assessment.SubjectId <= 0 ||
+            !subjects.Any(s => s.Id == assessment.SubjectId))
+        {
+            message = "Please select a valid subject.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(assessment.AssessmentName))
+        {
+            message = "Please enter the assessment name.";
+            return;
+        }
+
+        if (assessment.MaxMarks <= 0 || assessment.MaxMarks > 100)
+        {
+            message = "Maximum marks must be greater than 0 and no more than 100.";
+            return;
+        }
+
+        if (assessment.Weighting <= 0 || assessment.Weighting > 100)
+        {
+            message = "Weighting must be between 0 and 100.";
+            return;
+        }
+
+        try
+        {
+            assessment.AssessmentName = assessment.AssessmentName.Trim();
+
+            await AssessmentService.UpdateAssessmentAsync(assessment);
+
+            ResetForm();
+            message = "Assessment updated successfully.";
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            message = "Error updating assessment: " + ex.Message;
+        }
+    }
+
+    private async Task DeleteAssessment(int id)
+    {
+        message = string.Empty;
+
+        try
+        {
+            await AssessmentService.DeleteAssessmentAsync(id);
+
+            if (assessment.Id == id)
+                ResetForm();
+
+            await LoadData();
+            message = "Assessment deleted successfully.";
+        }
+        catch (Exception ex)
+        {
+            message = "Error deleting assessment: " + ex.Message;
+        }
+    }
+
+    private void ResetForm()
+    {
+        assessment = new StudentGradeManagementSystem.Models.Assessment();
+        isEditing = false;
+    }
+}

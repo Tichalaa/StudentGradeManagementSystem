@@ -1,5 +1,199 @@
-﻿@page "/"
+﻿
+@page "/"
 
-<h1>Hello, world!</h1>
+@using StudentGradeManagementSystem.Models
+@using StudentGradeManagementSystem.Services
 
-Welcome to your new app.
+@inject StudentGradeManagementSystem.Data.DatabaseInitializer DatabaseInitializer
+@inject StudentService StudentService
+@inject SubjectService SubjectService
+@inject AssessmentService AssessmentService
+
+<PageTitle>Dashboard</PageTitle>
+
+<div class="dashboard-container">
+    <div class="dashboard-header">
+        <div>
+            <p class="dashboard-eyebrow">STUDENT GRADE MANAGEMENT SYSTEM</p>
+            <h1>Dashboard</h1>
+            <p class="dashboard-subtitle">
+                Welcome! Here's an overview of your academic management system.
+            </p>
+        </div>
+        <div class="dashboard-date">
+            <span>Today</span>
+            <strong>@DateTime.Now.ToString("dd MMM yyyy")</strong>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="dashboard-loading">Loading dashboard...</div>
+    }
+    else if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="alert alert-danger">@errorMessage</div>
+    }
+    else
+    {
+        <div class="dashboard-stats">
+            <div class="stat-card">
+                <div class="stat-icon student-icon">♙</div>
+                <div>
+                    <p>Total Students</p>
+                    <h2>@totalStudents</h2>
+                    <span>Registered students</span>
+                </div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-icon subject-icon">▤</div>
+                <div>
+                    <p>Total Subjects</p>
+                    <h2>@totalSubjects</h2>
+                    <span>Available subjects</span>
+                </div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-icon assessment-icon">✓</div>
+                <div>
+                    <p>Total Assessments</p>
+                    <h2>@totalAssessments</h2>
+                    <span>Created assessments</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="dashboard-content-grid">
+            <div class="dashboard-panel">
+                <div class="panel-header">
+                    <div>
+                        <h3>Recent Students</h3>
+                        <p>Recently registered students</p>
+                    </div>
+                    <a href="/students" class="view-all-link">View all →</a>
+                </div>
+
+                @if (recentStudents.Count == 0)
+                {
+                    <div class="empty-state">
+                        <p>No students registered yet.</p>
+                        <a href="/students" class="btn btn-primary">Add your first student</a>
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table dashboard-table">
+                            <thead>
+                                <tr>
+                                    <th>Student</th>
+                                    <th>Student Number</th>
+                                    <th>Programme</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var student in recentStudents)
+                                {
+                                    <tr>
+                                        <td><strong>@student.FullName</strong></td>
+                                        <td>@student.StudentNumber</td>
+                                        <td>@student.Programme</td>
+                                        <td>
+                                            @if (student.IsActive)
+                                            {
+                                                <span class="status-active">Active</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="status-inactive">Inactive</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+
+            <div class="dashboard-panel quick-actions-panel">
+                <div class="panel-header">
+                    <div>
+                        <h3>Quick Actions</h3>
+                        <p>Manage your academic records</p>
+                    </div>
+                </div>
+
+                <a href="/students" class="quick-action">
+                    <span class="quick-action-icon">♙</span>
+                    <span>
+                        <strong>Manage Students</strong>
+                        <small>Register and manage students</small>
+                    </span>
+                    <span class="action-arrow">→</span>
+                </a>
+
+                <a href="/subjects" class="quick-action">
+                    <span class="quick-action-icon">▤</span>
+                    <span>
+                        <strong>Manage Subjects</strong>
+                        <small>Add and manage subjects</small>
+                    </span>
+                    <span class="action-arrow">→</span>
+                </a>
+
+                <a href="/assessments" class="quick-action">
+                    <span class="quick-action-icon">✓</span>
+                    <span>
+                        <strong>Manage Assessments</strong>
+                        <small>Create and manage assessments</small>
+                    </span>
+                    <span class="action-arrow">→</span>
+                </a>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private int totalStudents;
+    private int totalSubjects;
+    private int totalAssessments;
+
+    private List<Student> recentStudents = new();
+
+    private bool isLoading = true;
+    private string errorMessage = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await DatabaseInitializer.InitializeAsync();
+
+            var students = await StudentService.GetAllStudentsAsync();
+            var subjects = await SubjectService.GetAllSubjectsAsync();
+            var assessments = await AssessmentService.GetAllAssessmentsAsync();
+
+            totalStudents = students.Count;
+            totalSubjects = subjects.Count;
+            totalAssessments = assessments.Count;
+
+            recentStudents = students
+                .OrderByDescending(s => s.Id)
+                .Take(5)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Unable to load dashboard: " + ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

@@ -1,0 +1,423 @@
+
+@page "/grades"
+
+@using Microsoft.EntityFrameworkCore
+@using StudentGradeManagementSystem.Models
+@using StudentGradeManagementSystem.Services
+
+@inject StudentGradeManagementSystem.Data.AppDbContext DbContext
+@inject StudentGradeManagementSystem.Data.DatabaseInitializer DatabaseInitializer
+@inject GradeService GradeService
+
+<PageTitle>Marks & Grades — Student Grade Management System</PageTitle>
+
+<div class="student-page">
+
+    <div class="student-page-heading">
+        <div>
+            <p class="student-eyebrow">ACADEMIC PERFORMANCE</p>
+            <h1>Marks & Grades</h1>
+            <p class="student-subtitle">
+                Record assessment marks and calculate student results.
+            </p>
+        </div>
+    </div>
+
+    <section class="student-form-card">
+
+        <div class="student-form-heading">
+            <div>
+                <h2>Select Student and Subject</h2>
+                <p>Choose the academic record you want to update.</p>
+            </div>
+        </div>
+
+        <div class="student-form-grid">
+
+            <div class="student-form-field">
+                <label>Student</label>
+
+                <select class="student-input"
+                        @bind="selectedStudentId"
+                        @bind:after="LoadSelectedMarks">
+
+                    <option value="0">Select a student</option>
+
+                    @foreach (var student in students)
+                    {
+                        <option value="@student.Id">
+                            @student.StudentNumber - @student.FullName
+                        </option>
+                    }
+
+                </select>
+            </div>
+
+            <div class="student-form-field">
+                <label>Subject</label>
+
+                <select class="student-input"
+                        @bind="selectedSubjectId"
+                        @bind:after="LoadSelectedMarks">
+
+                    <option value="0">Select a subject</option>
+
+                    @foreach (var subject in subjects)
+                    {
+                        <option value="@subject.Id">
+                            @subject.SubjectCode - @subject.SubjectName
+                        </option>
+                    }
+
+                </select>
+            </div>
+
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(message))
+        {
+            <div class="student-alert">
+                @message
+            </div>
+        }
+
+    </section>
+
+    @if (selectedStudentId > 0 && selectedSubjectId > 0)
+    {
+        <section class="student-form-card">
+
+            <div class="student-form-heading">
+                <div>
+                    <h2>Assessment Marks</h2>
+                    <p>Enter the marks obtained for each assessment.</p>
+                </div>
+            </div>
+
+            @if (assessments.Count == 0)
+            {
+                <div class="student-empty-state">
+                    <h3>No assessments found</h3>
+                    <p>Please create assessments for this subject first.</p>
+                </div>
+            }
+            else
+            {
+                <div class="student-table-wrapper">
+
+                    <table class="student-directory-table">
+                        <thead>
+                            <tr>
+                                <th>Assessment</th>
+                                <th>Maximum Marks</th>
+                                <th>Weighting</th>
+                                <th>Marks Obtained</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            @foreach (var assessment in assessments)
+                            {
+                                <tr>
+                                    <td>@assessment.AssessmentName</td>
+                                    <td>@assessment.MaxMarks</td>
+                                    <td>@assessment.Weighting%</td>
+
+                                    <td>
+                                        <input type="number"
+                                               class="student-input"
+                                               style="max-width:130px"
+                                               min="0"
+                                               max="@assessment.MaxMarks"
+                                               step="0.01"
+                                               @bind="markInputs[assessment.Id]"
+                                               @bind:event="oninput"
+                                               placeholder="Enter marks" />
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+
+                </div>
+
+                <div class="student-form-actions">
+
+                    <button type="button"
+                            class="student-primary-btn"
+                            disabled="@isSaving"
+                            @onclick="SaveMarks">
+
+                        @(isSaving ? "Saving..." : "Save Marks")
+
+                    </button>
+
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(message))
+                {
+                    <p style="color: green; font-weight: bold;">
+                        @message
+                    </p>
+                }
+
+                <div class="student-form-heading" style="margin-top:30px">
+                    <div>
+                        <h2>Subject Result</h2>
+                        <p>Calculated using the assessment weightings.</p>
+                    </div>
+                </div>
+
+                @if (IsResultComplete)
+                {
+                    <div class="student-table-meta">
+                        <span>Weighted Average</span>
+                        <strong>@SubjectAverage.ToString("F2")%</strong>
+                    </div>
+
+                    <div class="student-table-meta">
+                        <span>Grade</span>
+                        <strong>@GetGrade(SubjectAverage)</strong>
+                    </div>
+                }
+                else
+                {
+                    <div class="student-alert">
+                        Result incomplete. Enter marks for every assessment
+                        and ensure total assessment weighting is 100%.
+                    </div>
+                }
+            }
+
+        </section>
+    }
+
+    <footer class="student-page-footer">
+        <span>Designed for teaching. Built around progress.</span>
+        <span>Student Grade Management System</span>
+    </footer>
+
+</div>
+
+@code {
+
+    private List<Student> students = new();
+
+    private List<Subject> subjects = new();
+
+    private List<StudentGradeManagementSystem.Models.Assessment> assessments = new();
+
+    private Dictionary<int, string> markInputs = new();
+
+    private int selectedStudentId;
+
+    private int selectedSubjectId;
+
+    private string message = string.Empty;
+
+    private bool isSaving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await DatabaseInitializer.InitializeAsync();
+
+            students = await DbContext.Students
+                .OrderBy(s => s.FullName)
+                .ToListAsync();
+
+            subjects = await DbContext.Subjects
+                .OrderBy(s => s.SubjectName)
+                .ToListAsync();
+        }
+        catch (Exception ex)
+        {
+            message = $"Unable to load records: {ex.Message}";
+        }
+    }
+
+    private async Task LoadSelectedMarks()
+    {
+        message = string.Empty;
+
+        assessments.Clear();
+        markInputs.Clear();
+
+        if (selectedStudentId <= 0 || selectedSubjectId <= 0)
+            return;
+
+        try
+        {
+            assessments = await GradeService
+                .GetAssessmentsForSubjectAsync(selectedSubjectId);
+
+            var savedMarks = await GradeService
+                .GetMarksForStudentAndSubjectAsync(
+                    selectedStudentId,
+                    selectedSubjectId);
+
+            foreach (var assessment in assessments)
+            {
+                var existingMark = savedMarks.FirstOrDefault(
+                    m => m.AssessmentId == assessment.Id);
+
+                markInputs[assessment.Id] = existingMark == null
+                    ? string.Empty
+                    : existingMark.MarksObtained.ToString(
+                        System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+        catch (Exception ex)
+        {
+            message = $"Unable to load marks: {ex.Message}";
+        }
+    }
+
+    private async Task SaveMarks()
+    {
+        if (isSaving)
+            return;
+
+        isSaving = true;
+        message = "Saving marks...";
+
+        try
+        {
+            if (selectedStudentId <= 0 || selectedSubjectId <= 0)
+            {
+                message = "Please select a student and subject.";
+                return;
+            }
+
+            if (assessments.Count == 0)
+            {
+                message = "No assessments available.";
+                return;
+            }
+
+            int savedCount = 0;
+
+            foreach (var assessment in assessments)
+            {
+                if (!markInputs.TryGetValue(
+                    assessment.Id, out string? enteredValue))
+                    continue;
+
+                if (string.IsNullOrWhiteSpace(enteredValue))
+                    continue;
+
+                if (!decimal.TryParse(
+                    enteredValue,
+                    System.Globalization.NumberStyles.Number,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out decimal marks))
+                {
+                    message = $"Invalid marks for {assessment.AssessmentName}.";
+                    return;
+                }
+
+                if (marks < 0 || marks > assessment.MaxMarks)
+                {
+                    message = $"{assessment.AssessmentName}: marks must be between 0 and {assessment.MaxMarks}.";
+                    return;
+                }
+            }
+
+            foreach (var assessment in assessments)
+            {
+                if (!markInputs.TryGetValue(
+                    assessment.Id, out string? enteredValue))
+                    continue;
+
+                if (string.IsNullOrWhiteSpace(enteredValue))
+                    continue;
+
+                decimal marks = decimal.Parse(
+                    enteredValue,
+                    System.Globalization.CultureInfo.InvariantCulture);
+
+                await GradeService.SaveMarkAsync(
+                    selectedStudentId,
+                    assessment.Id,
+                    marks);
+
+                savedCount++;
+            }
+
+            if (savedCount == 0)
+            {
+                message = "Please enter at least one assessment mark.";
+                return;
+            }
+
+            await LoadSelectedMarks();
+
+            message = $"{savedCount} assessment mark(s) saved successfully!";
+        }
+        catch (Exception ex)
+        {
+            message = $"Unable to save marks: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private bool IsResultComplete
+    {
+        get
+        {
+            if (assessments.Count == 0)
+                return false;
+
+            if (assessments.Any(a => a.MaxMarks <= 0))
+                return false;
+
+            if (assessments.Any(a => a.Weighting < 0))
+                return false;
+
+            if (assessments.Sum(a => a.Weighting) != 100)
+                return false;
+
+            return assessments.All(a =>
+                markInputs.TryGetValue(a.Id, out string? value) &&
+                decimal.TryParse(
+                    value,
+                    System.Globalization.NumberStyles.Number,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out decimal marks) &&
+                marks >= 0 &&
+                marks <= a.MaxMarks);
+        }
+    }
+
+    private decimal SubjectAverage
+    {
+        get
+        {
+            if (!IsResultComplete)
+                return 0;
+
+            return assessments.Sum(a =>
+            {
+                decimal marks = decimal.Parse(
+                    markInputs[a.Id],
+                    System.Globalization.CultureInfo.InvariantCulture);
+
+                return (marks / a.MaxMarks) * a.Weighting;
+            });
+        }
+    }
+
+    private string GetGrade(decimal average)
+    {
+        if (average >= 80) return "A";
+        if (average >= 70) return "B";
+        if (average >= 60) return "C";
+        if (average >= 50) return "D";
+
+        return "F";
+    }
+}
