@@ -15,4 +15,7 @@ public class Student
     public int Semester { get; set; }
 
     public bool IsActive { get; set; } = true;
+    
+    // Stores the path of the student's profile picture.
+    public string? ProfilePicturePath { get; set; }
 }

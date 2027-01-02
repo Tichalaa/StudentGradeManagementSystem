@@ -1,16 +1,19 @@
+
 @page "/students"
 
 @using StudentGradeManagementSystem.Models
 @using StudentGradeManagementSystem.Services
+@using Microsoft.Maui.Storage
+@using Microsoft.Maui.ApplicationModel
+@using System.IO
 
 @inject StudentGradeManagementSystem.Data.DatabaseInitializer DatabaseInitializer
 @inject StudentService StudentService
 
-<PageTitle>Students — StudentGrade ManagementSystem</PageTitle>
+<PageTitle>Students — Student Grade Management System</PageTitle>
 
 <div class="student-page">
 
-    <!-- Page heading -->
     <div class="student-page-heading">
         <div>
             <p class="student-eyebrow">YOUR ACADEMIC WORKSPACE</p>
@@ -27,19 +30,68 @@
         </button>
     </div>
 
-    <!-- Registration / Edit form -->
     @if (showForm)
     {
         <section class="student-form-card">
+
             <div class="student-form-heading">
                 <div>
                     <h2>@(editingId == null ? "Register New Student" : "Update Student")</h2>
                     <p>Enter the student's academic and personal information.</p>
                 </div>
-
             </div>
 
             <div class="student-form-grid">
+
+                <!-- Profile picture -->
+                <div class="student-profile-upload">
+
+                    <div class="student-profile-preview">
+                        @if (!string.IsNullOrWhiteSpace(profilePicturePreview))
+                        {
+                            <img src="@profilePicturePreview"
+                                 alt="Student profile picture" />
+                        }
+                        else
+                        {
+                            <span class="material-symbols-outlined">
+                                person
+                            </span>
+                        }
+                    </div>
+
+                    <div class="student-profile-details">
+                        <label>Student Profile Picture</label>
+
+                        <p>Choose a JPG, JPEG or PNG image (maximum 5 MB).</p>
+
+                        <button type="button"
+                                class="student-primary-btn"
+                                @onclick="PickProfilePicture"
+                                disabled="@isPickingPicture">
+
+                            @if (isPickingPicture)
+                            {
+                                <span>Opening file picker...</span>
+                            }
+                            else
+                            {
+                                <span class="material-symbols-outlined">upload</span>
+                                <span>Choose Picture</span>
+                            }
+                        </button>
+
+                        @if (!string.IsNullOrWhiteSpace(selectedPictureName))
+                        {
+                            <p>Selected: @selectedPictureName</p>
+                        }
+
+                        @if (!string.IsNullOrWhiteSpace(pictureMessage))
+                        {
+                            <p class="student-picture-error">@pictureMessage</p>
+                        }
+                    </div>
+                </div>
 
                 <div class="student-form-field">
                     <label>Student Number</label>
@@ -95,23 +147,32 @@
             }
 
             <div class="student-form-actions">
-                <button class="student-primary-btn"
-                        @onclick="SaveStudent">
+
+                <button type="button"
+                        class="student-primary-btn"
+                        @onclick="SaveStudent"
+                        disabled="@isSaving">
+
                     <span class="material-symbols-outlined">save</span>
-                    @(editingId == null ? "Register Student" : "Update Student")
+                    @(isSaving
+                        ? "Saving..."
+                        : editingId == null ? "Register Student" : "Update Student")
                 </button>
 
-                <button class="student-cancel-btn" @onclick="CancelEdit">
+                <button type="button"
+                        class="student-cancel-btn"
+                        @onclick="CancelEdit">
                     Cancel
                 </button>
+
             </div>
+
         </section>
     }
 
     <!-- Student directory -->
     <section class="student-directory">
 
-        <!-- Search and filters -->
         <div class="student-filter-bar">
 
             <div class="student-search-box">
@@ -149,13 +210,11 @@
 
         </div>
 
-        <!-- Table information -->
         <div class="student-table-meta">
             <span>@filteredStudents.Count() students</span>
             <span>Student academic records</span>
         </div>
 
-        <!-- Student table -->
         @if (filteredStudents.Any())
         {
             <div class="student-table-wrapper">
@@ -181,7 +240,16 @@
                                     <div class="student-identity">
 
                                         <div class="student-avatar">
-                                            @GetInitials(student.FullName)
+                                            @if (profilePictureSources.TryGetValue(
+                                                student.Id, out var pictureSource))
+                                            {
+                                                <img src="@pictureSource"
+                                                     alt="@student.FullName" />
+                                            }
+                                            else
+                                            {
+                                                @GetInitials(student.FullName)
+                                            }
                                         </div>
 
                                         <div class="student-identity-details">
@@ -229,7 +297,8 @@
                                 <td>
                                     <div class="student-action-buttons">
 
-                                        <button class="student-edit-btn"
+                                        <button type="button"
+                                                class="student-edit-btn"
                                                 title="Edit student"
                                                 @onclick="() => EditStudent(student)">
                                             <span class="material-symbols-outlined">
@@ -237,7 +306,8 @@
                                             </span>
                                         </button>
 
-                                        <button class="student-delete-btn"
+                                        <button type="button"
+                                                class="student-delete-btn"
                                                 title="Delete student"
                                                 @onclick="() => DeleteStudent(student.Id)">
                                             <span class="material-symbols-outlined">
@@ -258,6 +328,7 @@
         else
         {
             <div class="student-empty-state">
+
                 <span class="material-symbols-outlined">group</span>
 
                 @if (students.Count == 0)
@@ -270,12 +341,12 @@
                     <h3>No matching students found</h3>
                     <p>Try changing your search or filter options.</p>
                 }
+
             </div>
         }
 
     </section>
 
-    <!-- Footer -->
     <footer class="student-page-footer">
         <span>Designed for teaching. Built around progress.</span>
         <span>Student Grade Management System</span>
@@ -284,6 +355,7 @@
 </div>
 
 @code {
+
     private List<Student> students = new();
 
     private Student currentStudent = new();
@@ -301,6 +373,30 @@
     private string selectedStatus = string.Empty;
 
     private bool showForm = false;
+
+    private bool isPickingPicture = false;
+
+    private bool isSaving = false;
+
+    // Profile picture information
+    private string profilePicturePreview = string.Empty;
+
+    private string selectedPictureName = string.Empty;
+
+    private string pictureMessage = string.Empty;
+
+    private byte[]? selectedPictureBytes;
+
+    private string selectedPictureExtension = string.Empty;
+
+    private Dictionary<int, string> profilePictureSources = new();
+
+    private const long MaximumPictureSize = 5 * 1024 * 1024;
+
+    private string PicturesFolder =>
+        Path.Combine(
+            FileSystem.AppDataDirectory,
+            "StudentProfilePictures");
 
     private IEnumerable<Student> filteredStudents =>
         students.Where(student =>
@@ -348,13 +444,37 @@
         }
         catch (Exception ex)
         {
-            message = ex.Message;
+            message = $"Unable to load students: {ex.Message}";
         }
     }
 
     private async Task LoadStudents()
     {
         students = await StudentService.GetAllStudentsAsync();
+
+        profilePictureSources.Clear();
+
+        foreach (var student in students)
+        {
+            if (string.IsNullOrWhiteSpace(student.ProfilePicturePath))
+                continue;
+
+            if (!File.Exists(student.ProfilePicturePath))
+                continue;
+
+            byte[] imageBytes =
+                await File.ReadAllBytesAsync(student.ProfilePicturePath);
+
+            string extension =
+                Path.GetExtension(student.ProfilePicturePath).ToLowerInvariant();
+
+            string contentType = extension == ".png"
+                ? "image/png"
+                : "image/jpeg";
+
+            profilePictureSources[student.Id] =
+                $"data:{contentType};base64,{Convert.ToBase64String(imageBytes)}";
+        }
     }
 
     private void ToggleStudentForm()
@@ -362,18 +482,128 @@
         if (showForm)
         {
             CancelEdit();
+            return;
         }
-        else
+
+        currentStudent = new Student();
+        editingId = null;
+        message = string.Empty;
+
+        ResetPictureSelection();
+
+        showForm = true;
+    }
+
+    // Open the native macOS image picker.
+    private async Task PickProfilePicture()
+    {
+        if (isPickingPicture)
+            return;
+
+        try
         {
-            currentStudent = new Student();
-            editingId = null;
-            message = string.Empty;
-            showForm = true;
+            isPickingPicture = true;
+            pictureMessage = "Opening file picker...";
+
+            await InvokeAsync(StateHasChanged);
+
+            var options = new PickOptions
+            {
+                PickerTitle = "Select Student Profile Picture",
+                FileTypes = FilePickerFileType.Images
+            };
+
+            // Invoke the native picker on the main UI thread.
+            var file = await MainThread.InvokeOnMainThreadAsync(
+                () => FilePicker.Default.PickAsync(options));
+
+            if (file == null)
+            {
+                pictureMessage = "No picture was selected.";
+                return;
+            }
+
+            string extension =
+                Path.GetExtension(file.FileName).ToLowerInvariant();
+
+            if (extension != ".jpg" &&
+                extension != ".jpeg" &&
+                extension != ".png")
+            {
+                pictureMessage = "Please select a JPG, JPEG or PNG image.";
+                return;
+            }
+
+            await using var stream = await file.OpenReadAsync();
+
+            using var memoryStream = new MemoryStream();
+
+            await stream.CopyToAsync(memoryStream);
+
+            if (memoryStream.Length > MaximumPictureSize)
+            {
+                pictureMessage = "Image size must not exceed 5 MB.";
+                return;
+            }
+
+            if (memoryStream.Length == 0)
+            {
+                pictureMessage = "The selected image is empty.";
+                return;
+            }
+
+            selectedPictureBytes = memoryStream.ToArray();
+
+            selectedPictureExtension = extension;
+
+            selectedPictureName = file.FileName;
+
+            string contentType = extension == ".png"
+                ? "image/png"
+                : "image/jpeg";
+
+            profilePicturePreview =
+                $"data:{contentType};base64,{Convert.ToBase64String(selectedPictureBytes)}";
+
+            pictureMessage = "Picture selected successfully.";
         }
+        catch (Exception ex)
+        {
+            pictureMessage = $"Unable to select picture: {ex.Message}";
+        }
+        finally
+        {
+            isPickingPicture = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    // Save the selected picture to application storage.
+    private async Task<string> SaveProfilePictureAsync()
+    {
+        if (selectedPictureBytes == null)
+            return string.Empty;
+
+        Directory.CreateDirectory(PicturesFolder);
+
+        string fileName =
+            $"{Guid.NewGuid()}{selectedPictureExtension}";
+
+        string filePath =
+            Path.Combine(PicturesFolder, fileName);
+
+        await File.WriteAllBytesAsync(
+            filePath,
+            selectedPictureBytes);
+
+        return filePath;
     }
 
     private async Task SaveStudent()
     {
+        if (isSaving)
+            return;
+
         message = string.Empty;
 
         if (string.IsNullOrWhiteSpace(currentStudent.StudentNumber) ||
@@ -386,10 +616,22 @@
             return;
         }
 
+        // A new student must have a profile picture.
+        if (editingId == null && selectedPictureBytes == null)
+        {
+            message = "Please choose a profile picture before registering the student.";
+            pictureMessage = "A profile picture is required.";
+            return;
+        }
+
         try
         {
-            bool exists = await StudentService.StudentNumberExistsAsync(
-                currentStudent.StudentNumber.Trim(), editingId);
+            isSaving = true;
+
+            bool exists =
+                await StudentService.StudentNumberExistsAsync(
+                    currentStudent.StudentNumber.Trim(),
+                    editingId);
 
             if (exists)
             {
@@ -397,10 +639,26 @@
                 return;
             }
 
-            currentStudent.StudentNumber = currentStudent.StudentNumber.Trim();
-            currentStudent.FullName = currentStudent.FullName.Trim();
-            currentStudent.Email = currentStudent.Email.Trim();
-            currentStudent.Programme = currentStudent.Programme.Trim();
+            currentStudent.StudentNumber =
+                currentStudent.StudentNumber.Trim();
+
+            currentStudent.FullName =
+                currentStudent.FullName.Trim();
+
+            currentStudent.Email =
+                currentStudent.Email.Trim();
+
+            currentStudent.Programme =
+                currentStudent.Programme.Trim();
+
+            string? oldPicturePath = currentStudent.ProfilePicturePath;
+
+            // Save a new picture only if one has been selected.
+            if (selectedPictureBytes != null)
+            {
+                currentStudent.ProfilePicturePath =
+                    await SaveProfilePictureAsync();
+            }
 
             if (editingId == null)
             {
@@ -411,8 +669,20 @@
                 await StudentService.UpdateStudentAsync(currentStudent);
             }
 
+            // Delete the previous picture after the student update succeeds.
+            if (selectedPictureBytes != null &&
+                !string.IsNullOrWhiteSpace(oldPicturePath) &&
+                File.Exists(oldPicturePath))
+            {
+                File.Delete(oldPicturePath);
+            }
+
             currentStudent = new Student();
+
             editingId = null;
+
+            ResetPictureSelection();
+
             showForm = false;
 
             await LoadStudents();
@@ -420,6 +690,10 @@
         catch (Exception ex)
         {
             message = $"Unable to save student: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
         }
     }
 
@@ -433,11 +707,22 @@
             Email = student.Email,
             Programme = student.Programme,
             Semester = student.Semester,
-            IsActive = student.IsActive
+            IsActive = student.IsActive,
+            ProfilePicturePath = student.ProfilePicturePath
         };
 
+        ResetPictureSelection();
+
+        if (profilePictureSources.TryGetValue(
+            student.Id, out var image))
+        {
+            profilePicturePreview = image;
+        }
+
         editingId = student.Id;
+
         message = string.Empty;
+
         showForm = true;
     }
 
@@ -445,7 +730,16 @@
     {
         try
         {
+            var student = students.FirstOrDefault(s => s.Id == id);
+
             await StudentService.DeleteStudentAsync(id);
+
+            if (student != null &&
+                !string.IsNullOrWhiteSpace(student.ProfilePicturePath) &&
+                File.Exists(student.ProfilePicturePath))
+            {
+                File.Delete(student.ProfilePicturePath);
+            }
 
             if (editingId == id)
             {
@@ -460,11 +754,29 @@
         }
     }
 
+    private void ResetPictureSelection()
+    {
+        selectedPictureBytes = null;
+
+        selectedPictureExtension = string.Empty;
+
+        selectedPictureName = string.Empty;
+
+        pictureMessage = string.Empty;
+
+        profilePicturePreview = string.Empty;
+    }
+
     private void CancelEdit()
     {
         currentStudent = new Student();
+
         editingId = null;
+
         message = string.Empty;
+
+        ResetPictureSelection();
+
         showForm = false;
     }
 
@@ -473,11 +785,14 @@
         if (string.IsNullOrWhiteSpace(fullName))
             return "?";
 
-        var parts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var parts =
+            fullName.Split(
+                ' ',
+                StringSplitOptions.RemoveEmptyEntries);
 
         if (parts.Length == 1)
-            return parts[0][0].ToString().ToUpper();
+            return parts[0][0].ToString().ToUpperInvariant();
 
-        return $"{parts[0][0]}{parts[^1][0]}".ToUpper();
+        return $"{parts[0][0]}{parts[^1][0]}".ToUpperInvariant();
     }
 }

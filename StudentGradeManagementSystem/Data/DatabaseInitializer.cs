@@ -1,3 +1,4 @@
+
 using Microsoft.EntityFrameworkCore;
 
 namespace StudentGradeManagementSystem.Data;
@@ -15,6 +16,34 @@ public class DatabaseInitializer
     {
         // Create the database if it does not exist.
         await _context.Database.EnsureCreatedAsync();
+
+        // Add the profile picture column if it does not already exist.
+        await _context.Database.OpenConnectionAsync();
+
+        try
+        {
+            var connection = _context.Database.GetDbConnection();
+
+            await using var command = connection.CreateCommand();
+
+            command.CommandText =
+                "SELECT COUNT(*) FROM pragma_table_info('Students') " +
+                "WHERE name = 'ProfilePicturePath';";
+
+            var result = await command.ExecuteScalarAsync();
+
+            if (Convert.ToInt32(result) == 0)
+            {
+                command.CommandText =
+                    "ALTER TABLE Students ADD COLUMN ProfilePicturePath TEXT NULL;";
+
+                await command.ExecuteNonQueryAsync();
+            }
+        }
+        finally
+        {
+            await _context.Database.CloseConnectionAsync();
+        }
 
         // Create the marks table without deleting existing records.
         await _context.Database.ExecuteSqlRawAsync(@"
